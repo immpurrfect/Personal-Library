@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Library Gallery</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <style>
+    /* Bookshelf & Spine Styling */
+    .bookshelf {
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+      padding: 20px 16px 0 16px;
+      background: linear-gradient(180deg, #1e1b18 0%, #2c2520 100%);
+      border-bottom: 14px solid #4a3525;
+      box-shadow: inset 0 -10px 20px rgba(0,0,0,0.6);
+      overflow-x: auto;
+      min-height: 260px;
+    }
+    .book-spine {
+      width: 42px;
+      height: 220px;
+      border-radius: 3px 3px 0 0;
+      cursor: pointer;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow: -2px 0 5px rgba(0,0,0,0.5), inset 2px 0 4px rgba(255,255,255,0.15);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .book-spine:hover {
+      transform: translateY(-10px);
+      box-shadow: 0 10px 15px rgba(0,0,0,0.6);
+    }
+    .spine-text {
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-height: 190px;
+      padding: 4px;
+    }
+  </style>
+</head>
+<body class="bg-stone-950 text-stone-100 font-sans min-h-screen pb-20">
+
+  <!-- Header -->
+  <header class="p-4 bg-stone-900 border-b border-stone-800 flex justify-between items-center sticky top-0 z-10">
+    <div>
+      <h1 class="text-xl font-bold text-amber-400">Personal Archive</h1>
+      <p class="text-xs text-stone-400" id="book-count">0 Books Cataloged</p>
+    </div>
+    <div class="flex gap-2">
+      <button onclick="setFilter('all')" class="filter-btn px-3 py-1 rounded text-xs bg-amber-600 text-white">All</button>
+      <button onclick="setFilter('physical')" class="filter-btn px-3 py-1 rounded text-xs bg-stone-800 text-stone-300">Physical</button>
+      <button onclick="setFilter('digital')" class="filter-btn px-3 py-1 rounded text-xs bg-stone-800 text-stone-300">Digital</button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-4xl mx-auto p-4 space-y-8">
+
+    <!-- Action Bar -->
+    <div class="flex gap-3">
+      <button onclick="openScannerModal()" class="flex-1 bg-amber-600 hover:bg-amber-500 text-white font-semibold py-3 px-4 rounded-xl shadow-lg flex items-center justify-center gap-2 transition">
+        <span>📷 Scan ISBN Barcode</span>
+      </button>
+      <button onclick="openManualModal()" class="bg-stone-800 hover:bg-stone-700 text-stone-200 font-medium py-3 px-4 rounded-xl border border-stone-700 transition">
+        + Manual / Digital
+      </button>
+    </div>
+
+    <!-- Shelf View (Spines) -->
+    <section>
+      <h2 class="text-sm uppercase tracking-wider text-stone-400 mb-2 font-semibold">Shelf View (Tap a Spine to Inspect)</h2>
+      <div id="bookshelf" class="bookshelf rounded-t-xl border border-stone-800">
+        <!-- Spines injected here -->
+      </div>
+    </section>
+
+    <!-- Cover Gallery Grid -->
+    <section>
+      <h2 class="text-sm uppercase tracking-wider text-stone-400 mb-3 font-semibold">Cover Gallery</h2>
+      <div id="cover-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <!-- Cards injected here -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Add / Scan Modal -->
+  <div id="add-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50 overflow-y-auto">
+    <div class="bg-stone-900 border border-stone-700 rounded-2xl max-w-md w-full p-5 space-y-4 my-8">
+      <div class="flex justify-between items-center">
+        <h3 class="text-lg font-bold text-amber-400" id="modal-title">Add Book</h3>
+        <button onclick="closeAddModal()" class="text-stone-400 hover:text-white text-xl">&times;</button>
+      </div>
+
+      <!-- Barcode Scanner Viewport -->
+      <div id="scanner-container" class="hidden">
+        <div id="reader" class="w-full rounded-lg overflow-hidden bg-black"></div>
+        <p class="text-xs text-center text-stone-400 mt-2">Point camera at the back cover ISBN barcode</p>
+      </div>
+
+      <!-- Book Form -->
+      <form id="book-form" onsubmit="saveBook(event)" class="space-y-3">
+        <div class="flex gap-2">
+          <input type="text" id="isbn" placeholder="ISBN (e.g. 9780140449136)" class="flex-1 bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-sm" />
+          <button type="button" onclick="fetchBookByISBN()" class="bg-stone-700 hover:bg-stone-600 px-3 py-2 rounded-lg text-xs font-semibold">Lookup</button>
+        </div>
+
+        <input type="text" id="title" placeholder="Book Title" required class="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-sm" />
+        <input type="text" id="author" placeholder="Author" required class="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-sm" />
+
+        <div class="grid grid-cols-2 gap-2">
+          <select id="format" class="bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-sm">
+            <option value="physical">Physical Copy</option>
+            <option value="digital">Digital (E-book / Audio)</option>
+          </select>
+          <input type="color" id="spine-color" value="#5c2d16" title="Fallback Spine Color" class="w-full h-9 bg-stone-800 border border-stone-700 rounded-lg cursor-pointer" />
+        </div>
+
+        <!-- Custom Photo Uploads for Front, Spine, Back -->
+        <div class="space-y-2 pt-2 border-t border-stone-800">
+          <p class="text-xs text-stone-400 font-medium">Cover & Spine Images (Auto-fetched or Snap Photo):</p>
+          
+          <label class="block text-xs bg-stone-800 p-2 rounded-lg border border-stone-700 cursor-pointer hover:border-amber-500">
+            <span class="text-amber-400 font-semibold">1. Front Cover:</span> <span id="front-status" class="text-stone-400">Auto from ISBN or tap to upload</span>
+            <input type="file" accept="image/*" capture="environment" onchange="handleImageUpload(event, 'front')" class="hidden" />
+          </label>
+
+          <label class="block text-xs bg-stone-800 p-2 rounded-lg border border-stone-700 cursor-pointer hover:border-amber-500">
+            <span class="text-amber-400 font-semibold">2. Spine Photo:</span> <span id="spine-status" class="text-stone-400">Tap to snap/upload spine</span>
+            <input type="file" accept="image/*" capture="environment" onchange="handleImageUpload(event, 'spine')" class="hidden" />
+          </label>
+
+          <label class="block text-xs bg-stone-800 p-2 rounded-lg border border-stone-700 cursor-pointer hover:border-amber-500">
+            <span class="text-amber-400 font-semibold">3. Back Cover:</span> <span id="back-status" class="text-stone-400">Tap to snap/upload back</span>
+            <input type="file" accept="image/*" capture="environment" onchange="handleImageUpload(event, 'back')" class="hidden" />
+          </label>
+        </div>
+
+        <button type="submit" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl mt-2">Save to Gallery</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 3-View Book Inspector Modal (Front, Spine, Back) -->
+  <div id="inspect-modal" class="fixed inset-0 bg-black/85 backdrop-blur-md hidden items-center justify-center p-4 z-50">
+    <div class="bg-stone-900 border border-stone-700 rounded-2xl max-w-2xl w-full p-6 space-y-5">
+      <div class="flex justify-between items-start">
+        <div>
+          <span id="inspect-badge" class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-amber-900/60 text-amber-300 border border-amber-700/50">Physical</span>
+          <h3 id="inspect-title" class="text-xl font-bold text-white mt-1">Book Title</h3>
+          <p id="inspect-author" class="text-sm text-stone-400">Author Name</p>
+        </div>
+        <button onclick="closeInspectModal()" class="text-stone-400 hover:text-white text-2xl">&times;</button>
+      </div>
+
+      <!-- Panoramic 3-Angle View: Back | Spine | Front -->
+      <div class="bg-stone-950 p-4 rounded-xl border border-stone-800">
+        <p class="text-xs text-center text-stone-500 mb-3">Full Jacket View (Back Cover • Spine • Front Cover)</p>
+        <div class="flex justify-center items-center gap-2 h-64">
+          <!-- Back Cover -->
+          <div class="w-40 h-full bg-stone-800 rounded-l-md overflow-hidden border border-stone-700 flex items-center justify-center relative">
+            <img id="inspect-back" class="w-full h-full object-cover hidden" />
+            <span id="inspect-back-placeholder" class="text-xs text-stone-500 text-center px-2">No Back Cover Photo</span>
+          </div>
+          <!-- Spine -->
+          <div id="inspect-spine-box" class="w-10 h-full bg-amber-900 overflow-hidden border-y border-stone-600 flex items-center justify-center relative shadow-inner">
+            <img id="inspect-spine" class="w-full h-full object-cover hidden" />
+            <span id="inspect-spine-text" class="spine-text text-white text-[10px]">Title</span>
+          </div>
+          <!-- Front Cover -->
+          <div class="w-40 h-full bg-stone-800 rounded-r-md overflow-hidden border border-stone-700 flex items-center justify-center relative">
+            <img id="inspect-front" class="w-full h-full object-cover hidden" />
+            <span id="inspect-front-placeholder" class="text-xs text-stone-500 text-center px-2">No Front Cover</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-between items-center text-xs text-stone-400">
+        <span id="inspect-isbn">ISBN: —</span>
+        <button onclick="deleteCurrentBook()" class="text-red-400 hover:text-red-300">Delete Book</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // State & Storage (Uses localStorage for prototype; swap to IndexedDB/Dexie for 100+ high-res photos)
+    let library = JSON.parse(localStorage.getItem('my_book_archive') || '[]');
+    let currentFilter = 'all';
+    let html5QrcodeScanner = null;
+    let tempImages = { front: '', spine: '', back: '' };
+    let activeInspectId = null;
+
+    // Seed sample book if empty
+    if (library.length === 0) {
+      library.push({
+        id: 'sample-1',
+        isbn: '9780140449136',
+        title: 'Crime and Punishment',
+        author: 'Fyodor Dostoevsky',
+        format: 'physical',
+        spineColor: '#3b2f2f',
+        front: 'https://covers.openlibrary.org/b/isbn/9780140449136-L.jpg',
+        spine: '',
+        back: ''
+      });
+      saveToStorage();
+    }
+
+    function saveToStorage() {
+      localStorage.setItem('my_book_archive', JSON.stringify(library));
+      renderLibrary();
+    }
+
+    // Barcode Scanner Logic
+    function openScannerModal() {
+      resetForm();
+      document.getElementById('add-modal').classList.replace('hidden', 'flex');
+      document.getElementById('scanner-container').classList.remove('hidden');
+      
+      html5QrcodeScanner = new Html5Qrcode("reader");
+      html5QrcodeScanner.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 250, height: 120 } },
+        (decodedText) => {
+          document.getElementById('isbn').value = decodedText;
+          stopScanner();
+          fetchBookByISBN();
+        },
+        (errorMessage) => { /* ignore frame scan misses */ }
+      ).catch(err => console.warn("Camera access requires HTTPS or localhost:", err));
+    }
+
+    function openManualModal() {
+      resetForm();
+      document.getElementById('scanner-container').classList.add('hidden');
+      document.getElementById('add-modal').classList.replace('hidden', 'flex');
+    }
+
+    function stopScanner() {
+      if (html5QrcodeScanner) {
+        html5QrcodeScanner.stop().then(() => {
+          document.getElementById('scanner-container').classList.add('hidden');
+        }).catch(() => {});
+      }
+    }
+
+    function closeAddModal() {
+      stopScanner();
+      document.getElementById('add-modal').classList.replace('flex', 'hidden');
+    }
+
+    // Fetch Metadata & Front Cover from Open Library
+    async function fetchBookByISBN() {
+      const isbn = document.getElementById('isbn').value.replace(/[^0-9X]/gi, '');
+      if (!isbn) return;
+
+      try {
+        const res = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);
+        const data = await res.json();
+        const bookData = data[`ISBN:${isbn}`];
+
+        if (bookData) {
+          document.getElementById('title').value = bookData.title || '';
+          document.getElementById('author').value = bookData.authors ? bookData.authors.map(a => a.name).join(', ') : '';
+          if (bookData.cover && bookData.cover.large) {
+            tempImages.front = bookData.cover.large;
+            document.getElementById('front-status').innerText = 'Fetched from Open Library ✓';
+          }
+        } else {
+          alert('ISBN not found in Open Library—you can enter the details manually.');
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    // Compress & Convert Uploaded/Captured Photos to Base64
+    function handleImageUpload(event, side) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const maxDim = 600;
+          let w = img.width, h = img.height;
+          if (w > h && w > maxDim) { h *= maxDim / w; w = maxDim; }
+          else if (h > maxDim) { w *= maxDim / h; h = maxDim; }
+          canvas.width = w; canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          tempImages[side] = canvas.toDataURL('image/jpeg', 0.75);
+          document.getElementById(`${side}-status`).innerText = 'Photo attached ✓';
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function saveBook(e) {
+      e.preventDefault();
+      const newBook = {
+        id: Date.now().toString(),
+        isbn: document.getElementById('isbn').value,
+        title: document.getElementById('title').value,
+        author: document.getElementById('author').value,
+        format: document.getElementById('format').value,
+        spineColor: document.getElementById('spine-color').value,
+        front: tempImages.front,
+        spine: tempImages.spine,
+        back: tempImages.back
+      };
+      library.unshift(newBook);
+      saveToStorage();
+      closeAddModal();
+    }
+
+    function resetForm() {
+      document.getElementById('book-form').reset();
+      tempImages = { front: '', spine: '', back: '' };
+      document.getElementById('front-status').innerText = 'Auto from ISBN or tap to upload';
+      document.getElementById('spine-status').innerText = 'Tap to snap/upload spine';
+      document.getElementById('back-status').innerText = 'Tap to snap/upload back';
+    }
+
+    // Render Shelf & Grid
+    function setFilter(filter) {
+      currentFilter = filter;
+      renderLibrary();
+    }
+
+    function renderLibrary() {
+      const filtered = library.filter(b => currentFilter === 'all' || b.format === currentFilter);
+      document.getElementById('book-count').innerText = `${filtered.length} Books Cataloged`;
+
+      const shelf = document.getElementById('bookshelf');
+      const grid = document.getElementById('cover-grid');
+      shelf.innerHTML = '';
+      grid.innerHTML = '';
+
+      filtered.forEach(book => {
+        // 1. Render Spine on Bookshelf
+        const spineEl = document.createElement('div');
+        spineEl.className = 'book-spine';
+        spineEl.style.backgroundColor = book.spineColor;
+        spineEl.onclick = () => inspectBook(book.id);
+
+        if (book.spine) {
+          spineEl.innerHTML = `<img src="${book.spine}" class="w-full h-full object-cover" alt="${book.title}" />`;
+        } else {
+          spineEl.innerHTML = `<span class="spine-text text-stone-100">${book.title}</span>`;
+        }
+        shelf.appendChild(spineEl);
+
+        // 2. Render Card in Gallery Grid
+        const card = document.createElement('div');
+        card.className = 'bg-stone-900 border border-stone-800 rounded-xl overflow-hidden cursor-pointer hover:border-amber-500/60 transition flex flex-col';
+        card.onclick = () => inspectBook(book.id);
+        card.innerHTML = `
+          <div class="aspect-[2/3] bg-stone-800 relative">
+            ${book.front 
+              ? `<img src="${book.front}" class="w-full h-full object-cover" />` 
+              : `<div class="w-full h-full flex items-center justify-center p-3 text-center text-xs text-stone-400">${book.title}</div>`}
+            <span class="absolute top-2 right-2 text-[10px] px-2 py-0.5 rounded bg-black/70 text-amber-300 backdrop-blur-sm">
+              ${book.format}
+            </span>
+          </div>
+          <div class="p-3">
+            <h4 class="font-semibold text-sm truncate">${book.title}</h4>
+            <p class="text-xs text-stone-400 truncate">${book.author}</p>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    // 3-View Inspector (Back | Spine | Front)
+    function inspectBook(id) {
+      const book = library.find(b => b.id === id);
+      if (!book) return;
+      activeInspectId = id;
+
+      document.getElementById('inspect-title').innerText = book.title;
+      document.getElementById('inspect-author').innerText = book.author;
+      document.getElementById('inspect-badge').innerText = book.format;
+      document.getElementById('inspect-isbn').innerText = `ISBN: ${book.isbn || 'N/A'}`;
+
+      // Front
+      const frontImg = document.getElementById('inspect-front');
+      const frontPh = document.getElementById('inspect-front-placeholder');
+      if (book.front) { frontImg.src = book.front; frontImg.classList.remove('hidden'); frontPh.classList.add('hidden'); }
+      else { frontImg.classList.add('hidden'); frontPh.classList.remove('hidden'); }
+
+      // Back
+      const backImg = document.getElementById('inspect-back');
+      const backPh = document.getElementById('inspect-back-placeholder');
+      if (book.back) { backImg.src = book.back; backImg.classList.remove('hidden'); backPh.classList.add('hidden'); }
+      else { backImg.classList.add('hidden'); backPh.classList.remove('hidden'); }
+
+      // Spine
+      const spineImg = document.getElementById('inspect-spine');
+      const spineTxt = document.getElementById('inspect-spine-text');
+      const spineBox = document.getElementById('inspect-spine-box');
+      spineBox.style.backgroundColor = book.spineColor;
+      if (book.spine) { spineImg.src = book.spine; spineImg.classList.remove('hidden'); spineTxt.classList.add('hidden'); }
+      else { spineImg.classList.add('hidden'); spineTxt.innerText = book.title; spineTxt.classList.remove('hidden'); }
+
+      document.getElementById('inspect-modal').classList.replace('hidden', 'flex');
+    }
+
+    function closeInspectModal() {
+      document.getElementById('inspect-modal').classList.replace('flex', 'hidden');
+    }
+
+    function deleteCurrentBook() {
+      library = library.filter(b => b.id !== activeInspectId);
+      saveToStorage();
+      closeInspectModal();
+    }
+
+    renderLibrary();
+  </script>
+</body>
+</html>
